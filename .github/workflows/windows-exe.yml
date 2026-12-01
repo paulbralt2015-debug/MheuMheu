@@ -1,0 +1,101 @@
+name: Build MheuMheu for Windows
+
+on:
+  push:
+    branches: [main, windows-exe-build]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: Install Python dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt pyinstaller
+
+      - name: Install FFmpeg
+        shell: pwsh
+        run: choco install ffmpeg --yes --no-progress
+
+      - name: Verify project data and tools
+        shell: pwsh
+        run: |
+          $required = @(
+            "data/key.txt",
+            "data/chromiclef.fpc",
+            "data/violetclef.fpc"
+          )
+          foreach ($file in $required) {
+            if (-not (Test-Path $file)) {
+              throw "Required MeuhMeuhTV data file is missing: $file"
+            }
+          }
+          $ffmpeg = (Get-Command ffmpeg.exe -ErrorAction Stop).Source
+          $ffprobe = (Get-Command ffprobe.exe -ErrorAction Stop).Source
+          "FFMPEG=$ffmpeg" | Out-File -FilePath $env:GITHUB_ENV -Append
+          "FFPROBE=$ffprobe" | Out-File -FilePath $env:GITHUB_ENV -Append
+          python --version
+          & $ffmpeg -version
+          & $ffprobe -version
+
+      - name: Check Python syntax and decoder self-test
+        run: |
+          python -m compileall -q mmtv_app.py mmtv_core.py MheuMheu.py
+          python mmtv_app.py selftest --res data
+
+      - name: Package the Windows application
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onedir --windowed --name MheuMheu --collect-all PySide6 --add-data "data;data" MheuMheu.py
+          $target = Join-Path $PWD "dist\MheuMheu"
+          Copy-Item $env:FFMPEG (Join-Path $target "ffmpeg.exe")
+          Copy-Item $env:FFPROBE (Join-Path $target "ffprobe.exe")
+          $ffmpegBin = Split-Path $env:FFMPEG -Parent
+          Get-ChildItem -Path $ffmpegBin -Filter "*.dll" -File | ForEach-Object {
+            Copy-Item $_.FullName $target -Force
+          }
+          @"
+          MheuMheu for Windows
+          ====================
+
+          Double-click MheuMheu.exe to open the graphical player.
+
+          FFmpeg and FFprobe are included in this folder.
+          Keep the complete folder together; do not move MheuMheu.exe alone.
+
+          Command-line use:
+            MheuMheu.exe convert input.mkv output.mp4
+            MheuMheu.exe analyze input.mkv
+            MheuMheu.exe selftest
+
+          The data folder is included. The application requires the original
+          MeuhMeuhTV data files to decode compatible scrambled video.
+          "@ | Set-Content (Join-Path $target "LISEZ-MOI.txt") -Encoding UTF8
+          Compress-Archive -Path "$target\*" -DestinationPath "MheuMheu-Windows-x64.zip" -Force
+
+      - name: Upload Windows executable package
+        uses: actions/upload-artifact@v4
+        with:
+          name: MheuMheu-Windows-x64
+          path: |
+            MheuMheu-Windows-x64.zip
+            dist/MheuMheu/MheuMheu.exe
+          if-no-files-found: error
+          retention-days: 30
