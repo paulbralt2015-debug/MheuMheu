@@ -48,12 +48,9 @@ jobs:
             }
           }
           $ffmpeg = (Get-Command ffmpeg.exe -ErrorAction Stop).Source
-          $ffprobe = (Get-Command ffprobe.exe -ErrorAction Stop).Source
           "FFMPEG=$ffmpeg" | Out-File -FilePath $env:GITHUB_ENV -Append
-          "FFPROBE=$ffprobe" | Out-File -FilePath $env:GITHUB_ENV -Append
           python --version
           & $ffmpeg -version
-          & $ffprobe -version
 
       - name: Check Python syntax and decoder self-test
         run: |
@@ -66,7 +63,6 @@ jobs:
           python -m PyInstaller --noconfirm --clean --onedir --windowed --name MheuMheu --collect-all PySide6 --add-data "data;data" MheuMheu.py
           $target = Join-Path $PWD "dist\MheuMheu"
           Copy-Item $env:FFMPEG (Join-Path $target "ffmpeg.exe")
-          Copy-Item $env:FFPROBE (Join-Path $target "ffprobe.exe")
           $ffmpegBin = Split-Path $env:FFMPEG -Parent
           Get-ChildItem -Path $ffmpegBin -Filter "*.dll" -File | ForEach-Object {
             Copy-Item $_.FullName $target -Force
@@ -77,7 +73,7 @@ jobs:
 
           Double-click MheuMheu.exe to open the graphical player.
 
-          FFmpeg and FFprobe are included in this folder.
+          FFmpeg is included in this folder. FFprobe is not required.
           Keep the complete folder together; do not move MheuMheu.exe alone.
 
           Command-line use:
