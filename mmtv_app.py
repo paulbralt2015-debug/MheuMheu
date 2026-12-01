@@ -10,7 +10,7 @@ de carte d'acquisition. Le décodage vidéo est celui de MMTV 2.35 (voir mmtv_co
     même sans fichiers de données, et même pour un fichier sans image (audio seul).
   - Option « inversion de spectre » pour décoder un son brouillé de cette façon.
 
-Prérequis : Python 3.9+, numpy, ffmpeg + ffprobe dans le PATH, et pour la fenêtre : PySide6.
+Prérequis : Python 3.9+, numpy, FFmpeg dans le PATH (aucun FFprobe requis), et pour la fenêtre : PySide6.
 Données de l'original (dossier --res, défaut ./data) : key.txt, chromiclef.fpc, violetclef.fpc.
 
     python mmtv_app.py play [fichier]                lecteur avec image + son
@@ -42,35 +42,73 @@ import mmtv_core
 
 # --------------------------------------------------------------------------- ffmpeg
 
-def probe(path):
-    """Taille, cadence, durée ; vidéo et audio sont tous deux facultatifs."""
-    r = subprocess.run(
-        ["ffprobe", "-v", "error", "-of", "json", "-show_entries",
-         "stream=codec_type,width,height,avg_frame_rate,r_frame_rate:stream_disposition=attached_pic"
-         ":format=duration", path], capture_output=True, text=True, check=True)
-    d = json.loads(r.stdout)
-    streams = d.get("streams", [])
-    v = next((s for s in streams if s.get("codec_type") == "video"
-              and not s.get("disposition", {}).get("attached_pic")), None)
-    audio = any(s.get("codec_type") == "audio" for s in streams)
-    if v is None and not audio:
-        raise RuntimeError("ni image ni son dans ce fichier")
-    try:
-        duration = float(d.get("format", {}).get("duration") or 0.0)
-    except ValueError:
-        duration = 0.0
-    info = {"video": v is not None, "audio": audio, "duration": duration,
-            "w": 0, "h": 0, "fps": 25.0}
-    if v is not None:
-        fr = v.get("avg_frame_rate") or v.get("r_frame_rate") or "25/1"
-        num, den = (fr.split("/") + ["1"])[:2]
-        try:
-            fps = float(num) / float(den)
-        except (ValueError, ZeroDivisionError):
-            fps = 0.0
-        info.update(w=int(v["width"]), h=int(v["height"]), fps=fps if fps > 0 else 25.0)
-    return info
+def ffmpeg_executable():
+    """Trouve FFmpeg dans PATH ou à côté de l'application empaquetée."""
+    import shutil
+    found = shutil.which("ffmpeg") or shutil.which("ffmpeg.exe")
+    if found:
+        return found
+    roots = []
+    if getattr(sys, "frozen", False):
+        roots.append(os.path.dirname(sys.executable))
+        roots.append(getattr(sys, "_MEIPASS", ""))
+    for root in roots:
+        if root:
+            for name in ("ffmpeg.exe", "ffmpeg"):
+                candidate = os.path.join(root, name)
+                if os.path.isfile(candidate):
+                    return candidate
+    raise FileNotFoundError(
+        "FFmpeg est introuvable. Placez ffmpeg.exe à côté de MheuMheu.exe "
+        "ou ajoutez son dossier au PATH de Windows."
+    )
 
+
+def probe(path):
+    """Lit les métadonnées avec FFmpeg lui-même ; aucun appel à FFprobe."""
+    import re
+
+    cmd = [ffmpeg_executable(), "-hide_banner", "-i", path]
+    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
+                       encoding="utf-8", errors="replace")
+    # FFmpeg retourne normalement le code 1 avec -i seul : il affiche les
+    # informations des flux puis attend une sortie. On exploite donc stderr.
+    report = r.stderr or r.stdout or ""
+    duration = 0.0
+    match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", report)
+    if match:
+        hh, mm, ss = match.groups()
+        duration = int(hh) * 3600 + int(mm) * 60 + float(ss)
+
+    video_line = None
+    audio = False
+    for line in report.splitlines():
+        if "Audio:" in line and "Stream #" in line:
+            audio = True
+        if "Video:" in line and "Stream #" in line and "attached pic" not in line.lower():
+            if video_line is None:
+                video_line = line
+
+    if video_line is None and not audio:
+        detail = "\\n".join(report.splitlines()[-8:]).strip()
+        raise RuntimeError(
+            "FFmpeg n'a détecté aucun flux vidéo ou audio."
+            + (f"\\nDétails FFmpeg :\\n{detail}" if detail else "")
+        )
+
+    info = {"video": video_line is not None, "audio": audio, "duration": duration,
+            "w": 0, "h": 0, "fps": 25.0}
+    if video_line is not None:
+        size = re.search(r"\\b(\\d{2,5})x(\\d{2,5})\\b", video_line)
+        if not size:
+            raise RuntimeError("FFmpeg a détecté une vidéo mais n'a pas fourni sa résolution.")
+        info.update(w=int(size.group(1)), h=int(size.group(2)))
+        rates = re.findall(r"([0-9]+(?:\\.[0-9]+)?)\\s*(?:fps|tbr)", video_line)
+        if rates:
+            fps = float(rates[0])
+            if fps > 0:
+                info["fps"] = fps
+    return info
 
 def video_frames(path, w, h, start_s=0.0):
     """Génère (Y, U, V) en 4:2:2 planaire, image par image, sans toucher aux lignes."""
