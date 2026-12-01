@@ -13,11 +13,11 @@ It does not use CMake, MSVC or Ninja.
 4. Extract `MheuMheu-Windows-x64.zip` and run `MheuMheu.exe`.
 
 Keep the extracted folder intact: the executable uses the bundled Qt files,
-FFmpeg, FFprobe and the `data` directory.
+FFmpeg and the `data` directory.
 
 ## Local build
 
-On 64-bit Windows with Python 3.11 and FFmpeg/FFprobe on PATH:
+On 64-bit Windows with Python 3.11 and FFmpeg on PATH:
 
 ```powershell
 python -m pip install -r requirements.txt pyinstaller
@@ -26,7 +26,7 @@ python mmtv_app.py selftest --res data
 python -m PyInstaller --noconfirm --clean --onedir --windowed --name MheuMheu --collect-all PySide6 --add-data "data;data" MheuMheu.py
 ```
 
-For the distributable package, copy `ffmpeg.exe`, `ffprobe.exe` and any
+For the distributable package, copy `ffmpeg.exe` and any
 FFmpeg DLLs beside `dist/MheuMheu/MheuMheu.exe`, then zip the complete
 `dist/MheuMheu` directory.
 
