@@ -69,8 +69,7 @@ def probe(path):
     import re
 
     cmd = [ffmpeg_executable(), "-hide_banner", "-i", path]
-    r = subprocess.run(cmd, capture_output=True, text=True, errors="replace",
-                       encoding="utf-8", errors="replace")
+    r = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     # FFmpeg retourne normalement le code 1 avec -i seul : il affiche les
     # informations des flux puis attend une sortie. On exploite donc stderr.
     report = r.stderr or r.stdout or ""
