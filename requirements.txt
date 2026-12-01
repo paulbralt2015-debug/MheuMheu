@@ -1,0 +1,2 @@
+numpy
+PySide6    # seulement pour la fenêtre (python mmtv_app.py play)
