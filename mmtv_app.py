@@ -74,7 +74,7 @@ def probe(path):
     # informations des flux puis attend une sortie. On exploite donc stderr.
     report = r.stderr or r.stdout or ""
     duration = 0.0
-    match = re.search(r"Duration:\\s*(\\d+):(\\d+):(\\d+(?:\\.\\d+)?)", report)
+    match = re.search(r"Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)", report)
     if match:
         hh, mm, ss = match.groups()
         duration = int(hh) * 3600 + int(mm) * 60 + float(ss)
@@ -89,20 +89,20 @@ def probe(path):
                 video_line = line
 
     if video_line is None and not audio:
-        detail = "\\n".join(report.splitlines()[-8:]).strip()
+        detail = "\n".join(report.splitlines()[-8:]).strip()
         raise RuntimeError(
             "FFmpeg n'a détecté aucun flux vidéo ou audio."
-            + (f"\\nDétails FFmpeg :\\n{detail}" if detail else "")
+            + (f"\nDétails FFmpeg :\n{detail}" if detail else "")
         )
 
     info = {"video": video_line is not None, "audio": audio, "duration": duration,
             "w": 0, "h": 0, "fps": 25.0}
     if video_line is not None:
-        size = re.search(r"\\b(\\d{2,5})x(\\d{2,5})\\b", video_line)
+        size = re.search(r"\b(\d{2,5})x(\d{2,5})\b", video_line)
         if not size:
             raise RuntimeError("FFmpeg a détecté une vidéo mais n'a pas fourni sa résolution.")
         info.update(w=int(size.group(1)), h=int(size.group(2)))
-        rates = re.findall(r"([0-9]+(?:\\.[0-9]+)?)\\s*(?:fps|tbr)", video_line)
+        rates = re.findall(r"([0-9]+(?:\.[0-9]+)?)\s*(?:fps|tbr)", video_line)
         if rates:
             fps = float(rates[0])
             if fps > 0:
