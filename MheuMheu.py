@@ -3,7 +3,7 @@ import os
 import sys
 
 if getattr(sys, "frozen", False):
-    # FFmpeg and FFprobe are shipped beside the executable.
+    # FFmpeg is shipped beside the executable; FFprobe is not used.
     app_dir = os.path.dirname(sys.executable)
     os.environ["PATH"] = app_dir + os.pathsep + os.environ.get("PATH", "")
 
